@@ -45,6 +45,7 @@ image = (
         VLLM_NVFP4_SRC,
         remote_path="/root/vllm_nvfp4",
         copy=True,
+        ignore=[".git"],
     )
     .run_commands(
         "cd /root/vllm_nvfp4 && CC=clang CXX=clang++ python3 setup.py install",
@@ -91,174 +92,271 @@ def run_quality_comparison():
 
     results = {}
 
-    # Common parameters - greedy for reproducibility
-    sampling_params = SamplingParams(
-        temperature=0.0,
-        max_tokens=200,
-        ignore_eos=True,
-    )
+    try:
+        # Common parameters - greedy for reproducibility
+        sampling_params = SamplingParams(
+            temperature=0.0,
+            max_tokens=200,
+            ignore_eos=True,
+        )
 
-    # Test with RELATIVITY question
-    test_prompt = RELATIVITY_PROMPT
-    print(f"\nTest Prompt:\n{test_prompt}\n")
+        # Test with RELATIVITY question
+        test_prompt = RELATIVITY_PROMPT
+        print(f"\nTest Prompt:\n{test_prompt}\n")
 
-    # ===== BF16 BASELINE =====
-    print("\n" + "=" * 60)
-    print("Testing: BF16 (Baseline)")
-    print("=" * 60)
+        # ===== BF16 BASELINE =====
+        print("\n" + "=" * 60)
+        print("Testing: BF16 (Baseline)")
+        print("=" * 60)
+        print(f"Initializing LLM with model {MODEL} and dtype bfloat16...")
 
-    llm_bf16 = LLM(
-        model=MODEL,
-        dtype="bfloat16",
-        tensor_parallel_size=1,
-        gpu_memory_utilization=0.85,
-        max_model_len=512,
-        enforce_eager=False,  # Use CUDA graphs for better performance
-        kv_cache_dtype="auto",
-    )
+        llm_bf16 = LLM(
+            model=MODEL,
+            dtype="bfloat16",
+            tensor_parallel_size=1,
+            gpu_memory_utilization=0.85,
+            max_model_len=512,
+            enforce_eager=False,  # Use CUDA graphs for better performance
+            kv_cache_dtype="auto",
+        )
+        print("LLM Initialized. Starting generation...")
 
-    start = time.time()
-    outputs = llm_bf16.generate([test_prompt], sampling_params)
-    bf16_time = time.time() - start
-    bf16_text = outputs[0].outputs[0].text
-    bf16_tokens = len(outputs[0].outputs[0].token_ids)
+        start = time.time()
+        outputs = llm_bf16.generate([test_prompt], sampling_params)
+        bf16_time = time.time() - start
+        print(f"Generation complete in {bf16_time:.2f}s.")
+        bf16_text = outputs[0].outputs[0].text
+        bf16_tokens = len(outputs[0].outputs[0].token_ids)
 
-    print(
-        f"Tokens: {bf16_tokens}, Time: {bf16_time:.2f}s, Speed: {bf16_tokens/bf16_time:.2f} tok/s"
-    )
-    print(f"\n--- BF16 Output ---")
-    print(bf16_text)
-    print("--- End ---\n")
+        print(
+            f"Tokens: {bf16_tokens}, Time: {bf16_time:.2f}s, Speed: {bf16_tokens/bf16_time:.2f} tok/s"
+        )
+        print(f"\n--- BF16 Output ---")
+        print(bf16_text)
+        print("--- End ---\n")
 
-    results["BF16"] = {
-        "text": bf16_text,
-        "tokens": bf16_tokens,
-        "time": bf16_time,
-        "tps": bf16_tokens / bf16_time,
-    }
+        results["BF16"] = {
+            "text": bf16_text,
+            "tokens": bf16_tokens,
+            "time": bf16_time,
+            "tps": bf16_tokens / bf16_time,
+        }
 
-    del llm_bf16
-    gc.collect()
-    torch.cuda.empty_cache()
+        del llm_bf16
+        gc.collect()
+        torch.cuda.empty_cache()
 
-    # ===== NVFP4 with FP8 Tensor Cores =====
-    print("\n" + "=" * 60)
-    print("Testing: NVFP4 (FP8 Tensor Cores with 32-element Scale Fix)")
-    print("=" * 60)
+        # ===== FP8 (vLLM's implementation) =====
+        print("\n" + "=" * 60)
+        print("Testing: FP8 (vLLM's FP8 KV Cache)")
+        print("=" * 60)
 
-    llm_nvfp4 = LLM(
-        model=MODEL,
-        dtype="bfloat16",
-        tensor_parallel_size=1,
-        gpu_memory_utilization=0.85,
-        max_model_len=512,
-        enforce_eager=False,  # Use CUDA graphs for better performance
-        kv_cache_dtype="nvfp4",
-    )
+        llm_fp8 = LLM(
+            model=MODEL,
+            dtype="bfloat16",
+            tensor_parallel_size=1,
+            gpu_memory_utilization=0.85,
+            max_model_len=512,
+            enforce_eager=False,
+            kv_cache_dtype="fp8",
+        )
 
-    start = time.time()
-    outputs = llm_nvfp4.generate([test_prompt], sampling_params)
-    nvfp4_time = time.time() - start
-    nvfp4_text = outputs[0].outputs[0].text
-    nvfp4_tokens = len(outputs[0].outputs[0].token_ids)
+        start = time.time()
+        outputs = llm_fp8.generate([test_prompt], sampling_params)
+        fp8_time = time.time() - start
+        fp8_text = outputs[0].outputs[0].text
+        fp8_tokens = len(outputs[0].outputs[0].token_ids)
 
-    print(
-        f"Tokens: {nvfp4_tokens}, Time: {nvfp4_time:.2f}s, Speed: {nvfp4_tokens/nvfp4_time:.2f} tok/s"
-    )
-    print(f"\n--- NVFP4 Output ---")
-    print(nvfp4_text)
-    print("--- End ---\n")
+        print(
+            f"Tokens: {fp8_tokens}, Time: {fp8_time:.2f}s, Speed: {fp8_tokens/fp8_time:.2f} tok/s"
+        )
+        print(f"\n--- FP8 Output ---")
+        print(fp8_text)
+        print("--- End ---\n")
 
-    results["NVFP4"] = {
-        "text": nvfp4_text,
-        "tokens": nvfp4_tokens,
-        "time": nvfp4_time,
-        "tps": nvfp4_tokens / nvfp4_time,
-    }
+        results["FP8"] = {
+            "text": fp8_text,
+            "tokens": fp8_tokens,
+            "time": fp8_time,
+            "tps": fp8_tokens / fp8_time,
+        }
 
-    del llm_nvfp4
-    gc.collect()
-    torch.cuda.empty_cache()
+        del llm_fp8
+        gc.collect()
+        torch.cuda.empty_cache()
 
-    # ===== QUALITY ANALYSIS =====
-    print("\n" + "=" * 80)
-    print("QUALITY ANALYSIS")
-    print("=" * 80)
+        # ===== NVFP4 with FP8 Tensor Cores =====
+        print("\n" + "=" * 60)
+        print("Testing: NVFP4 (FP8 Tensor Cores with 4/6 Quantization)")
+        print("=" * 60)
 
-    # Word overlap
-    bf16_words = set(bf16_text.lower().split())
-    nvfp4_words = set(nvfp4_text.lower().split())
-    if bf16_words and nvfp4_words:
-        overlap = len(bf16_words & nvfp4_words) / max(len(bf16_words), len(nvfp4_words))
-        print(f"\nWord Overlap: {overlap:.1%}")
+        llm_nvfp4 = LLM(
+            model=MODEL,
+            dtype="bfloat16",
+            tensor_parallel_size=1,
+            gpu_memory_utilization=0.85,
+            max_model_len=512,
+            enforce_eager=False,  # Use CUDA graphs for better performance
+            kv_cache_dtype="nvfp4",
+        )
 
-    # Check for key concepts (relativity)
-    key_concepts = [
-        "light",
-        "speed",
-        "time",
-        "space",
-        "dilation",
-        "length",
-        "contraction",
-        "constant",
-        "relativity",
-    ]
-    bf16_concepts = [c for c in key_concepts if c in bf16_text.lower()]
-    nvfp4_concepts = [c for c in key_concepts if c in nvfp4_text.lower()]
+        start = time.time()
+        outputs = llm_nvfp4.generate([test_prompt], sampling_params)
+        nvfp4_time = time.time() - start
+        nvfp4_text = outputs[0].outputs[0].text
+        nvfp4_tokens = len(outputs[0].outputs[0].token_ids)
 
-    print(f"\nKey Concepts Found:")
-    print(f"  BF16:  {bf16_concepts}")
-    print(f"  NVFP4: {nvfp4_concepts}")
+        print(
+            f"Tokens: {nvfp4_tokens}, Time: {nvfp4_time:.2f}s, Speed: {nvfp4_tokens/nvfp4_time:.2f} tok/s"
+        )
+        print(f"\n--- NVFP4 Output ---")
+        print(nvfp4_text)
+        print("--- End ---\n")
 
-    concept_overlap = len(set(bf16_concepts) & set(nvfp4_concepts)) / max(
-        len(bf16_concepts), 1
-    )
-    print(f"  Concept Overlap: {concept_overlap:.1%}")
+        results["NVFP4"] = {
+            "text": nvfp4_text,
+            "tokens": nvfp4_tokens,
+            "time": nvfp4_time,
+            "tps": nvfp4_tokens / nvfp4_time,
+        }
 
-    # Check for garbage patterns
-    def has_garbage_patterns(text):
-        # Check for repetitive patterns
-        words = text.split()
-        if len(words) >= 3:
-            for i in range(len(words) - 2):
-                if words[i] == words[i + 1] == words[i + 2]:
+        del llm_nvfp4
+        gc.collect()
+        torch.cuda.empty_cache()
+
+        # ===== QUALITY ANALYSIS =====
+        print("\n" + "=" * 80)
+        print("QUALITY ANALYSIS - All KV Cache Types")
+        print("=" * 80)
+
+        # Word overlap vs BF16
+        bf16_words = set(bf16_text.lower().split())
+        fp8_words = set(fp8_text.lower().split())
+        nvfp4_words = set(nvfp4_text.lower().split())
+
+        fp8_overlap = (
+            len(bf16_words & fp8_words) / max(len(bf16_words), len(fp8_words))
+            if bf16_words and fp8_words
+            else 0
+        )
+        nvfp4_overlap = (
+            len(bf16_words & nvfp4_words) / max(len(bf16_words), len(nvfp4_words))
+            if bf16_words and nvfp4_words
+            else 0
+        )
+
+        print(f"\nWord Overlap vs BF16:")
+        print(f"  FP8:   {fp8_overlap:.1%}")
+        print(f"  NVFP4: {nvfp4_overlap:.1%}")
+
+        # Check for key concepts (relativity)
+        key_concepts = [
+            "light",
+            "speed",
+            "time",
+            "space",
+            "dilation",
+            "length",
+            "contraction",
+            "constant",
+            "relativity",
+        ]
+        bf16_concepts = [c for c in key_concepts if c in bf16_text.lower()]
+        fp8_concepts = [c for c in key_concepts if c in fp8_text.lower()]
+        nvfp4_concepts = [c for c in key_concepts if c in nvfp4_text.lower()]
+
+        print(f"\nKey Concepts Found:")
+        print(f"  BF16:  {bf16_concepts}")
+        print(f"  FP8:   {fp8_concepts}")
+        print(f"  NVFP4: {nvfp4_concepts}")
+
+        fp8_concept_overlap = len(set(bf16_concepts) & set(fp8_concepts)) / max(
+            len(bf16_concepts), 1
+        )
+        nvfp4_concept_overlap = len(set(bf16_concepts) & set(nvfp4_concepts)) / max(
+            len(bf16_concepts), 1
+        )
+
+        print(f"\nConcept Overlap vs BF16:")
+        print(f"  FP8:   {fp8_concept_overlap:.1%}")
+        print(f"  NVFP4: {nvfp4_concept_overlap:.1%}")
+
+        # Check for garbage patterns
+        def has_garbage_patterns(text):
+            # Check for repetitive patterns
+            words = text.split()
+            if len(words) >= 3:
+                for i in range(len(words) - 2):
+                    if words[i] == words[i + 1] == words[i + 2]:
+                        return True
+            # Check for non-sensical high-frequency words
+            word_counts = {}
+            for w in words:
+                word_counts[w] = word_counts.get(w, 0) + 1
+            for w, count in word_counts.items():
+                if (
+                    count > len(words) * 0.2 and len(w) < 5
+                ):  # >20% of output is same short word
                     return True
-        # Check for non-sensical high-frequency words
-        word_counts = {}
-        for w in words:
-            word_counts[w] = word_counts.get(w, 0) + 1
-        for w, count in word_counts.items():
-            if (
-                count > len(words) * 0.2 and len(w) < 5
-            ):  # >20% of output is same short word
-                return True
-        return False
+            return False
 
-    bf16_garbage = has_garbage_patterns(bf16_text)
-    nvfp4_garbage = has_garbage_patterns(nvfp4_text)
+        bf16_garbage = has_garbage_patterns(bf16_text)
+        fp8_garbage = has_garbage_patterns(fp8_text)
+        nvfp4_garbage = has_garbage_patterns(nvfp4_text)
 
-    print(f"\nGarbage Detection:")
-    print(f"  BF16:  {'⚠️ DETECTED' if bf16_garbage else '✓ Clean'}")
-    print(f"  NVFP4: {'⚠️ DETECTED' if nvfp4_garbage else '✓ Clean'}")
+        print(f"\nGarbage Detection:")
+        print(f"  BF16:  {'⚠️ DETECTED' if bf16_garbage else '✓ Clean'}")
+        print(f"  FP8:   {'⚠️ DETECTED' if fp8_garbage else '✓ Clean'}")
+        print(f"  NVFP4: {'⚠️ DETECTED' if nvfp4_garbage else '✓ Clean'}")
 
-    # Final verdict
-    print("\n" + "=" * 80)
-    print("FINAL VERDICT")
-    print("=" * 80)
+        # Final verdict
+        print("\n" + "=" * 80)
+        print("FINAL VERDICT - BF16 vs FP8 vs NVFP4")
+        print("=" * 80)
 
-    if not nvfp4_garbage and concept_overlap >= 0.5:
-        print("✅ NVFP4 with FP8 Tensor Cores: QUALITY ACCEPTABLE")
-        print(f"   Word Overlap: {overlap:.1%}")
-        print(f"   Concept Overlap: {concept_overlap:.1%}")
-        print(f"   Speed: {results['NVFP4']['tps']:.2f} tok/s")
-    elif not nvfp4_garbage:
-        print("⚠️ NVFP4: Output is coherent but differs from BF16")
-        print(f"   Word Overlap: {overlap:.1%}")
-        print(f"   Concept Overlap: {concept_overlap:.1%}")
-    else:
-        print("❌ NVFP4: QUALITY STILL NEEDS WORK")
-        print("   Garbage patterns detected in output")
+        print(
+            f"\n{'Cache Type':<10} {'Speed (tok/s)':<15} {'Word Overlap':<15} {'Concept Overlap':<18} {'Quality'}"
+        )
+        print("-" * 80)
+        print(
+            f"{'BF16':<10} {results['BF16']['tps']:<15.2f} {'baseline':<15} {'baseline':<18} {'✓ Clean' if not bf16_garbage else '⚠️ Issues'}"
+        )
+        print(
+            f"{'FP8':<10} {results['FP8']['tps']:<15.2f} {fp8_overlap:<15.1%} {fp8_concept_overlap:<18.1%} {'✓ Clean' if not fp8_garbage else '⚠️ Issues'}"
+        )
+        print(
+            f"{'NVFP4':<10} {results['NVFP4']['tps']:<15.2f} {nvfp4_overlap:<15.1%} {nvfp4_concept_overlap:<18.1%} {'✓ Clean' if not nvfp4_garbage else '⚠️ Issues'}"
+        )
+
+        # Performance analysis
+        print(f"\n{'='*80}")
+        print("PERFORMANCE ANALYSIS")
+        print(f"{'='*80}")
+        fp8_speedup = results["FP8"]["tps"] / results["BF16"]["tps"]
+        nvfp4_speedup = results["NVFP4"]["tps"] / results["BF16"]["tps"]
+        print(f"FP8 vs BF16:   {fp8_speedup:.2f}x speedup")
+        print(f"NVFP4 vs BF16: {nvfp4_speedup:.2f}x speedup")
+
+        if nvfp4_speedup > fp8_speedup:
+            print(f"\n✅ NVFP4 is {nvfp4_speedup/fp8_speedup:.2f}x faster than FP8!")
+
+        if not nvfp4_garbage and nvfp4_concept_overlap >= 0.7:
+            print(
+                f"\n✅ NVFP4 Quality: ACCEPTABLE ({nvfp4_concept_overlap:.1%} concept overlap)"
+            )
+        elif not nvfp4_garbage:
+            print(
+                f"\n⚠️ NVFP4 Quality: Coherent but differs from BF16 ({nvfp4_concept_overlap:.1%} concept overlap)"
+            )
+        else:
+            print(f"\n❌ NVFP4 Quality: NEEDS WORK (garbage patterns detected)")
+
+    except Exception as e:
+        print(f"\nCRITICAL ERROR during execution: {e}")
+        import traceback
+
+        traceback.print_exc()
+        raise e
 
     return results
 

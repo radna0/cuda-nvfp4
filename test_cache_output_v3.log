@@ -1,0 +1,5 @@
+✓ Initialized. View run at https://modal.com/apps/ruthituckerlum1k/main/ap-IYcnztrWlUDvQkOPwGPMOw
+Stopping app - uncaught exception raised locally: ExecutionError('/home/kojoe/CUDA_nvfp4/vllm_drift/.git/FETCH_HEAD was modified during build process.').
+╭─ Error ────────────────────────────────────────────────────────────────────────────────────────╮
+│ /home/kojoe/CUDA_nvfp4/vllm_drift/.git/FETCH_HEAD was modified during build process.           │
+╰────────────────────────────────────────────────────────────────────────────────────────────────╯

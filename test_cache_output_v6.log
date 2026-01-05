@@ -1,0 +1,97 @@
+✓ Initialized. View run at https://modal.com/apps/ruthituckerlum1k/main/ap-AE2d3NOxi8XQhaHzDQ65dx
+✓ Created objects.
+├── 🔨 Created mount /home/kojoe/CUDA_nvfp4/modal/test_cuda_cache.py
+├── 🔨 Created mount /home/kojoe/CUDA_nvfp4/vllm_drift
+├── 🔨 Created mount /home/kojoe/CUDA_nvfp4/vllm_nvfp4
+└── 🔨 Created function test_cuda_cache.
+
+==========
+== CUDA ==
+==========
+
+CUDA Version 12.8.0
+
+Container image Copyright (c) 2016-2023, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+
+This container image and its contents are governed by the NVIDIA Deep Learning Container License.
+By pulling and using the container, you accept the terms and conditions of this license:
+https://developer.nvidia.com/ngc/nvidia-deep-learning-container-license
+
+A copy of this license is made available in this container at /NGC-DL-CONTAINER-LICENSE for your convenience.
+
+================================================================================
+CUDA NVFP4 Cache Layout Test
+================================================================================
+
+================================================================================
+Test Setup
+================================================================================
+Input key shape: torch.Size([4, 2, 128])
+Key cache shape: torch.Size([1, 16, 2, 72])
+Packed head size: 72
+Cache strides: (2304, 144, 72, 1)
+
+================================================================================
+Calling CUDA Quantization
+================================================================================
+✓ CUDA quantization completed
+
+================================================================================
+Cache Contents: Token 0, Head 0
+================================================================================
+Block idx: 0, Block offset: 0
+
+First 16 bytes (packed nibbles group 0):
+  [ 0] 0x61 -> nibbles [1, 6]
+  [ 1] 0x39 -> nibbles [9, 3]
+  [ 2] 0x3e -> nibbles [14, 3]
+  [ 3] 0xbb -> nibbles [11, 11]
+  [ 4] 0xd2 -> nibbles [2, 13]
+  [ 5] 0x9d -> nibbles [13, 9]
+  [ 6] 0x18 -> nibbles [8, 1]
+  [ 7] 0x6c -> nibbles [12, 6]
+  [ 8] 0x3b -> nibbles [11, 3]
+  [ 9] 0x83 -> nibbles [3, 8]
+  [10] 0xa5 -> nibbles [5, 10]
+  [11] 0x59 -> nibbles [9, 5]
+  [12] 0xc9 -> nibbles [9, 12]
+  [13] 0xb6 -> nibbles [6, 11]
+  [14] 0xc1 -> nibbles [1, 12]
+  [15] 0xde -> nibbles [14, 13]
+
+Scales (bytes 64-71):
+  Group 0 (elems 0-15): byte=126, exp= -1.0, scale=5.000000e-01
+  Group 1 (elems 16-31): byte=126, exp= -1.0, scale=5.000000e-01
+  Group 2 (elems 32-47): byte=126, exp= -1.0, scale=5.000000e-01
+  Group 3 (elems 48-63): byte=125, exp= -2.0, scale=2.500000e-01
+  Group 4 (elems 64-79): byte=126, exp= -1.0, scale=5.000000e-01
+  Group 5 (elems 80-95): byte=125, exp= -2.0, scale=2.500000e-01
+  Group 6 (elems 96-111): byte=126, exp= -1.0, scale=5.000000e-01
+  Group 7 (elems 112-127): byte=125, exp= -2.0, scale=2.500000e-01
+
+================================================================================
+Original Input Values (first 16 elements)
+================================================================================
+  [ 0]   0.194336
+  [ 1]   2.156250
+  [ 2]  -0.171875
+  [ 3]   0.847656
+  [ 4]  -1.921875
+  [ 5]   0.652344
+  [ 6]  -0.648438
+  [ 7]  -0.816406
+  [ 8]   0.527344
+  [ 9]  -1.273438
+  [10]  -1.664062
+  [11]  -0.302734
+  [12]  -0.092773
+  [13]   0.199219
+  [14]  -1.117188
+  [15]   1.859375
+
+================================================================================
+Test Complete
+================================================================================
+Stopping app - local entrypoint completed.
+✓ App completed. View run at 
+https://modal.com/apps/ruthituckerlum1k/main/ap-AE2d3NOxi8XQhaHzDQ65dx
