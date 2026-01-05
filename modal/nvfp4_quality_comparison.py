@@ -68,7 +68,7 @@ Answer:"""
 @app.function(
     gpu="H100",
     timeout=1800,
-    volumes={"/models": modal.Volume.from_name("gpt-oss-model-weights-ads-70439")},
+    volumes={"/models": modal.Volume.from_name("gpt-oss-model-weights")},
     env={
         "VLLM_ATTENTION_BACKEND": "TRITON_ATTN",
         "HF_HUB_OFFLINE": "1",
